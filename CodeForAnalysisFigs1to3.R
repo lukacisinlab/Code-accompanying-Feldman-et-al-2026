@@ -77,17 +77,6 @@ for (iGene in 1:dim(GeneExpression)[1])
   print(iGene)}
 
 
-#### Checking the distribution of years in the sliding windows ####
-
-Years=GeneExpressionSet$Year[ImmAgeSortindex]
-Years=Years[validSamples]
-YearsInSlidingWindow=unlist(slider::slide(Years,~.x, .after=(MovingAverageWindow-1))[1:(MovingAverageWindow+1)])
-SlidingWindowNo=rep(1:(MovingAverageWindow+1),each=MovingAverageWindow)
-YearsInWindows=data.frame(x=SlidingWindowNo,y=as.factor(YearsInSlidingWindow))
-ggplot(YearsInWindows, aes(x = x, fill = y)) + 
-  geom_bar() + xlab('Sliding window no.') + ylab('No. of samples within the sliding window') +  labs(fill = 'Year sampled')
-
-
 #### Clustering genes by their gene-gene correlation correlating with phenotype ####
 
 distance=dist(CorrelationWithImmage,method="canberra")
@@ -235,6 +224,25 @@ GenesEnrichedSymbol=AnnotationDbi::mapIds(org.Hs.eg.db,GenesEnriched,'SYMBOL','E
 
 write.table(GenesEnrichedSymbol, file="mirTargets.csv", sep=",", row.names = FALSE, quote = FALSE, col.names = FALSE)
 write.table(row.names(GeneExpressionAll), file="background.csv", sep=",", row.names = FALSE, col.names = FALSE, quote = FALSE)
+
+#### checking if the same result could not have been obtained without pdGCNA ####
+
+CorrelationExpImmage=array(dim = c(dim(GeneExpressionAll)[1]))
+for (iGene in 1:length(CorrelationExpImmage)) {
+  CorrelationExpImmage[iGene]=stats::cor(GeneExpressionAll[iGene,],ImmAgeCohort)
+}
+rownames(CorrelationExpImmage)=rownames(GeneExpressionAll)
+
+geneList=as.numeric(CorrelationExpImmage)
+names(geneList)=AnnotationDbi::mapIds(org.Hs.eg.db,rownames(CorrelationExpImmage),'ENTREZID','SYMBOL')
+geneList=geneList[!is.na(names(geneList))]
+
+Enrichment=gseWP(sort(geneList,decreasing = TRUE), pvalueCutoff = 0.05, organism = 'Homo sapiens')
+Enrichment@result[1:20,c(2,4,7)]
+
+#Fig
+p=clusterProfiler::ridgeplot(Enrichment, showCategory = 10, label_format = 70)
+p + scale_fill_gradient(low="red3",high = "blue3") + xlab('Pearson correlation with IMM-AGE')
 
 #### Putting annual change in ImmAge to gene expression set ####
 
