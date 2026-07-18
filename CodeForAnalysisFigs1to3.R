@@ -265,7 +265,7 @@ defaultChange=mean(GeneExpressionSet$ChangeImmAge,na.rm=TRUE)
 
 #### Relating 16S sequencing data analysis to phenotypic quantities ####
 
-BacterialData=read_excel('SupplementaryTables.xlsx', col_names = TRUE, sheet= 'TableS4qPCR', range='A2:G55')
+BacterialData=read_excel('SupplementaryTables.xlsx', col_names = TRUE, sheet= 'TableS7qPCR', range='A2:G55')
 
 #converting sample names to the ones used in gene expression set
 labels=stringr::str_split(BacterialData$`Sample ID`,'-')
@@ -289,9 +289,11 @@ BacterialData$ImmAgeChange[iSample]=ImmAge[paste0(str_sub(BacterialData$SampleNa
 BacterialData$ImmAgeChangePrevYear[iSample]=-ImmAge[paste0(str_sub(BacterialData$SampleName[iSample],1,6),(as.numeric(str_sub(BacterialData$SampleName[iSample],7,7))-1))] + ImmAge[BacterialData$SampleName[iSample]]
 }
 
-#Fig3c next year change
-ggplot(BacterialData,aes( Mean,-log(abs((ImmAgeChange-defaultChange))))) + geom_point(aes(size=10)) + xlim(0,350) + geom_smooth(method='lm', se=FALSE,formula= y~x)  + stat_cor(label.y=6)+ 
-  stat_regline_equation(label.y = 5.5)+ theme_classic()+ theme(legend.position = "none")
+#Fig3c next year change, coloured by sign of ImmAge change relative to default
+pdf('Fig3c_bySign.pdf')
+ggplot(BacterialData,aes( Mean,-log(abs((ImmAgeChange-defaultChange))))) + geom_point(aes(size=10, colour=factor(sign(ImmAgeChange-defaultChange), levels=c(-1,1), labels=c('below-average IMM-AGE change','above-average IMM-AGE change')))) + xlim(0,350) + geom_smooth(method='lm', se=FALSE,formula= y~x)  + stat_cor(label.y=6)+ 
+  stat_regline_equation(label.y = 5.5)+ theme_classic()+ theme(legend.position = "right") + guides(size='none') + labs(colour='Sign of change') + scale_colour_manual(values=c('#00BFC4','#F8766D'), na.translate = FALSE)
+dev.off()
 
 #Fig3b next year fitted
 x=10:300
@@ -302,6 +304,27 @@ fittedLine=data.frame(x,y1,y2)
 ggplot() + geom_point(data=BacterialData,aes(y=Mean, x=(ImmAgeChange),size=10)) + xlim(-0.15,0.3)  + geom_point()+ 
   geom_vline(xintercept=defaultChange, linetype="dashed", color = "red", size=2)+ theme_classic() + theme(legend.position = "none") + 
   geom_line(data=fittedLine,aes(x= y1, y=x), color = "black")+    geom_line(data=fittedLine,aes(x= y2, y=x), color = "black")
+
+#### Fig3 split by IMM-AGE (median split) ####
+#Groups: below vs above the median IMM-AGE
+thrImmAge=median(BacterialData$ImmAge, na.rm=TRUE)
+immLabs=c('less than median IMM-AGE','more than median IMM-AGE')
+BacterialData$ImmAgeGroup=factor(ifelse(BacterialData$ImmAge<=thrImmAge, immLabs[1], immLabs[2]), levels=immLabs)
+grpCols=setNames(c('steelblue','firebrick'), immLabs)
+
+#Fig3b split by IMM-AGE: bacterial load vs next-year IMM-AGE change
+pdf('Fig3b_byImmAge.pdf')
+ggplot(BacterialData[!is.na(BacterialData$ImmAgeChange),],aes(x=ImmAgeChange, y=Mean, colour=ImmAgeGroup)) + geom_point(size=3) + xlim(-0.15,0.3) +
+  geom_vline(xintercept=defaultChange, linetype="dashed", colour="grey40", linewidth=1) + scale_colour_manual(values=grpCols) +
+  xlab('IMM-AGE change (next year)') + ylab('16S rRNA gene copies / ng total DNA') + labs(colour='IMM-AGE group') + theme_classic()
+dev.off()
+
+#Fig3c split by IMM-AGE: bacterial load vs magnitude of excess ageing, per-group linear fit (R and p only)
+pdf('Fig3c_byImmAge_linfit.pdf')
+ggplot(BacterialData[!is.na(BacterialData$ImmAgeChange),],aes(Mean, -log(abs(ImmAgeChange-defaultChange)), colour=ImmAgeGroup)) + geom_point(size=3) + xlim(0,350) +
+  geom_smooth(method='lm', se=FALSE, formula= y~x) + stat_cor(label.y=c(6,5.5)) + scale_colour_manual(values=grpCols) +
+  xlab('16S rRNA gene copies / ng total DNA') + ylab('-log(|IMM-AGE change - default|)') + labs(colour='IMM-AGE group') + theme_classic()
+dev.off()
 
 #ED Fig3a previous year change
 pdf('Fig3prevYear.pdf')
@@ -317,7 +340,7 @@ ggplot(BacterialData,aes( Mean,ImmAge)) + geom_point(aes(size=10))  + geom_smoot
 dev.off()
 
 #ED Fig3d current age
-Metadata=read_excel('SupplementaryTables.xlsx', col_names = TRUE, sheet= 'TableS3Metadata16S', range='A1:M54')
+Metadata=read_excel('SupplementaryTables.xlsx', col_names = TRUE, sheet= 'TableS6Metadata16S', range='A1:M54')
 BacterialData$Age=as.numeric(Metadata$age_integer[match(BacterialData$SampleName,Metadata$paper_naming)])
 pdf('Fig3currAge.pdf')
 ggplot(BacterialData,aes(Mean,Age)) + geom_point(aes(size=10))  + geom_smooth(method='lm',  se=FALSE,formula= y~x) + stat_cor(label.y=15)+ 
@@ -351,8 +374,9 @@ write.table(names(geneList)[1:ceiling(0.05*length(geneList))],"PosAssocForGettin
 
 #### testing correlation with relative presence of bacteria and immage and image change, came all negative ####
 taxa=c('Phylum','Order','Family','Genus')
+taxaSheets=c('TableS9PercentagesPhyla','TableS10PercentagesOrders','TableS11PercentagesFamilies','TableS12PercentagesGenera')
 for (iLevel in 1:4) {
-  a=read_excel('SupplementaryTables.xlsx',col_names = TRUE, sheet = 5+iLevel)
+  a=read_excel('SupplementaryTables.xlsx',col_names = TRUE, sheet = taxaSheets[iLevel])
   a=a[-1,]
   a=tibble::column_to_rownames(a, var = names(a)[1])
   aclean=a[,match(BacterialData$`Sample ID`,names(a))]
